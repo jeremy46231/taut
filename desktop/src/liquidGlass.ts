@@ -42,11 +42,7 @@ export type GlassState = {
 }
 
 type Native = {
-  setShapes: (
-    handle: Buffer,
-    shapes: GlassShape[],
-    options: GlassOptions
-  ) => string
+  setShapes: (handle: Buffer, shapes: GlassShape[], options: GlassOptions) => void
   prepareWindow: (handle: Buffer) => void
 }
 

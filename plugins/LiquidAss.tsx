@@ -73,7 +73,7 @@ const ARROW_W = 14
 const ARROW_H = 22.5
 
 /**
- * A closed shape as 8 cubic segments, 25 numbers: the start point then 8 times (control, control, end),
+ * A closed shape as 8 cubic segments, 50 numbers: the start point then 8 times (control, control, end),
  * so two different shapes can be blended point by point
  */
 type Outline = number[]

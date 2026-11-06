@@ -347,15 +347,7 @@ static napi_value SetShapes(napi_env env, napi_callback_info info) {
     } completionHandler:^{ [gone removeFromSuperview]; }];
   }
   [CATransaction commit];
-
-  NSMutableString* report = [NSMutableString string];
-  [report appendFormat:@"opaque=%d glass=%lu content=%@ subviews:", content.window.opaque,
-          (unsigned long)state.views.count, NSStringFromRect(content.frame)];
-  for (NSView* v in content.subviews)
-    [report appendFormat:@" %@%@", NSStringFromClass(v.class), NSStringFromRect(v.frame)];
-  napi_value out;
-  napi_create_string_utf8(env, report.UTF8String, NAPI_AUTO_LENGTH, &out);
-  return out;
+  return nullptr;
 }
 
 static napi_value Init(napi_env env, napi_value exports) {
