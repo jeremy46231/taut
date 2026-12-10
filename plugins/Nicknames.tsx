@@ -6,6 +6,7 @@ type NicknameMap = Record<string, string>
 
 type MenuFromTemplateProps = { template?: MenuTemplateItem[] }
 type OverflowMenuProps = { memberId?: string }
+type NamedMenuArgs = { memberId?: string }
 type MemberLike = {
   name?: string
   real_name?: string
@@ -49,11 +50,63 @@ export default class Nicknames extends TautPlugin<typeof Nicknames> {
     if (this.api.signal.aborted) return
     this.saved.subscribe(() => this.api.redux.refresh())
 
-    this.api.redux.patchSlice('members', (id, member) => {
+    const { patchSlice, patchThunk, mapEntries } = this.api.redux
+    const renameMember = (
+      id: string,
+      member?: Parameters<typeof this.api.members.modifyMemberObject>[0]
+    ) => {
       const nickname = this.nicknames[id]
       if (!nickname || !member?.profile) return member
       return this.api.members.modifyMemberObject(member, { name: nickname })
-    })
+    }
+    patchSlice('members', renameMember)
+
+    // Slack's thunk middleware captured getState before Taut wrapped the store.
+    // Give the name-only menu thunks the same view as the rendered UI, so Slack
+    // keeps building its own labels and clipboard payloads (including mentions).
+    for (const name of [
+      'getMenuTemplateMessageThunk',
+      'getMenuTemplateCopyDisplayNameThunk',
+      'getMenuTemplateCopyName',
+    ]) {
+      patchThunk(
+        name,
+        (original) =>
+          (args: NamedMenuArgs, ...rest: unknown[]) => {
+            const thunk = original(args, ...rest)
+            const memberId = args?.memberId
+            if (
+              typeof thunk !== 'function' ||
+              !memberId ||
+              !this.nicknames[memberId]
+            )
+              return thunk
+            return new Proxy(thunk, {
+              apply(target, thisArg, [dispatch, getState, ...context]) {
+                let lastState: unknown
+                let view: unknown
+                const readState = () => {
+                  const state = getState()
+                  if (!state?.members) return state
+                  if (state !== lastState) {
+                    lastState = state
+                    view = {
+                      ...state,
+                      members: mapEntries(state.members, renameMember),
+                    }
+                  }
+                  return view
+                }
+                return Reflect.apply(target, thisArg, [
+                  dispatch,
+                  readState,
+                  ...context,
+                ])
+              },
+            })
+          }
+      )
+    }
 
     this.api.patchComponent<OverflowMenuProps>(
       'RimetoMemberProfileOverflowMenu',
