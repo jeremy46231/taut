@@ -24,12 +24,13 @@ Turn plugins on and off in `Preferences` > `Taut`, where you can also write your
 
 <!-- begin plugins (written by scripts/readme.ts) -->
 
-<details><summary>All 39 plugins</summary>
+<details><summary>All 40 plugins</summary>
 
 #### Messages
 
 - **Bring Back Slackbot**: Shows Slackbot's custom responses as sent by Slackbot again
 - **Copy Reacted**: Copies the list of people who reacted to a message
+- **Ignore Time**: Makes Slack not copy that stupid little timestamp
 - **Owl Mode** (Hack Club only): Lets you reply and react anonymously as the author of your owl confessions
 - **Show Real User**: Shows the user who sent a message via a bot like at-channel
 - **Show Sending Bot**: Shows the bot used to send a user message
