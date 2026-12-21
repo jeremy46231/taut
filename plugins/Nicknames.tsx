@@ -65,7 +65,7 @@ export default class Nicknames extends TautPlugin<typeof Nicknames> {
     )
 
     this.api.patchComponent<MenuFromTemplateProps>(
-      'MenuFromTemplate',
+      'MenuFromTemplateInner',
       (Original) => (props) => {
         const memberId = React.useContext(this.MemberIdContext)
         const template = props.template

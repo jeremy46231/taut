@@ -3,6 +3,7 @@ import {
   findModuleId,
   forEachExport,
   getExport,
+  getModuleSource,
   getValueSource,
   onModuleLoaded,
   waitForExport,
@@ -44,8 +45,7 @@ type filter = (exp: any) => boolean
 function lookupNames(exp: any): unknown[] {
   if (typeof exp === 'function') return [exp.displayName, exp.name]
   if (!exp || typeof exp !== 'object') return []
-  if (exp.$$typeof === Symbol.for('react.memo'))
-    return [exp.displayName, getComponentName(exp.type)]
+  if (exp.$$typeof === Symbol.for('react.memo')) return componentNames(exp)
   if (exp.$$typeof === Symbol.for('react.forward_ref'))
     return [exp.displayName, exp.render?.displayName, exp.render?.name]
   return []
@@ -54,6 +54,26 @@ function lookupNames(exp: any): unknown[] {
 function componentFilter(name: string, filter?: filter) {
   return (exp: any) =>
     lookupNames(exp).includes(name) && (!filter || filter(exp))
+}
+
+function moduleSourceFilter(marker: string, filter?: filter) {
+  const checked = new Map<string, boolean>()
+  return (exp: any) => {
+    if (
+      typeof exp !== 'function' &&
+      exp?.$$typeof !== Symbol.for('react.memo') &&
+      exp?.$$typeof !== Symbol.for('react.forward_ref')
+    )
+      return false
+    const id = findModuleId(exp)
+    if (id === undefined) return false
+    let found = checked.get(id)
+    if (found === undefined) {
+      found = getModuleSource(id).includes(marker)
+      checked.set(id, found)
+    }
+    return found && (!filter || filter(exp))
+  }
 }
 
 // names looked up without a filter, each distinct component they find -> its export
@@ -111,6 +131,8 @@ export interface LazyComponentOptions {
   filter?: filter
   /** renders its children until the component turns up (for triggers and tooltips) */
   wrapper?: boolean
+  /** last resort, avoid if possible: finds it by this text in its module's code instead of by name */
+  sourceMarker?: string
 }
 
 /**
@@ -121,10 +143,12 @@ export function lazyComponent<P extends {}>(
   name: string,
   options?: filter | LazyComponentOptions
 ): React.ComponentType<P> {
-  const { filter, wrapper } =
+  const { filter, wrapper, sourceMarker } =
     typeof options === 'function' ? { filter: options } : (options ?? {})
-  if (!filter) watchForDuplicates(name)
-  const match = componentFilter(name, filter)
+  if (!filter && !sourceMarker) watchForDuplicates(name)
+  const match = sourceMarker
+    ? moduleSourceFilter(sourceMarker, filter)
+    : componentFilter(name, filter)
   const component = new Store<React.ComponentType<P> | undefined>(undefined)
   let looked = false
 
@@ -191,14 +215,15 @@ const renderedComponents = new Map<string, ComponentType>()
 const renderedWaiters = new Map<string, Set<(c: ComponentType) => void>>()
 
 function rememberRendered(type: any) {
-  const name = getComponentName(type)
-  if (!name || renderedComponents.has(name)) return
-  renderedComponents.set(name, type)
+  for (const name of componentNames(type)) {
+    if (renderedComponents.has(name)) continue
+    renderedComponents.set(name, type)
 
-  const waiters = renderedWaiters.get(name)
-  if (!waiters) return
-  renderedWaiters.delete(name)
-  for (const resolve of waiters) resolve(type)
+    const waiters = renderedWaiters.get(name)
+    if (!waiters) continue
+    renderedWaiters.delete(name)
+    for (const resolve of waiters) resolve(type)
+  }
 }
 
 /** only knows what has been on screen, unlike getComponent which reads exports (avoid if you can) */
@@ -263,6 +288,23 @@ function getComponentName(component: any): string | null {
   }
 
   return null
+}
+
+/**
+ * its name, then the displayName on each memo around it
+ * (slack likes to rename a component but then add a memo wrapper with the old name, so we look at both)
+ */
+function componentNames(component: any): string[] {
+  const names: string[] = []
+  const name = getComponentName(component)
+  if (name) names.push(name)
+  let layer = component
+  while (layer?.$$typeof === Symbol.for('react.memo')) {
+    const own = layer.displayName
+    if (typeof own === 'string' && own && !names.includes(own)) names.push(own)
+    layer = layer.type
+  }
+  return names
 }
 
 function unwrapComponentLayers(component: any): any[] {
@@ -508,9 +550,9 @@ function resolveType(type: any, props: any): any {
   // past the caches, so this is the first time we've seen this component
   rememberRendered(type)
 
-  const name = getComponentName(type)
+  const targets = patchTargets.get()
   if (
-    (name !== null && patchTargets.get().has(name)) ||
+    componentNames(type).some((name) => targets.has(name)) ||
     matchingReplacers(type).length > 0
   ) {
     return wrapComponent(type).Wrapper
@@ -534,9 +576,11 @@ function patchComponent<P = object>(
   const matcherFunc: componentMatcher = (comp: any) => {
     if (component && comp === component) return true
     if (displayName === undefined && !filter) return false
-    if (displayName !== undefined && getComponentName(comp) !== displayName) {
+    if (
+      displayName !== undefined &&
+      !componentNames(comp).includes(displayName)
+    )
       return false
-    }
     if (filter && !filter(comp)) return false
     return true
   }

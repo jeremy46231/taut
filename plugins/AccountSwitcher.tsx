@@ -47,7 +47,7 @@ export default class AccountSwitcher extends TautPlugin<
     this.AccountRow = this.makeAccountRow()
 
     this.api.patchComponent<MenuFromTemplateProps>(
-      'MenuFromTemplate',
+      'MenuFromTemplateInner',
       (Original: ComponentType<MenuFromTemplateProps>) =>
         (props: MenuFromTemplateProps) => {
           const accounts = this.accountsStore.use()

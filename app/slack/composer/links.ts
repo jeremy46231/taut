@@ -253,7 +253,7 @@ onChildWindow(watchEditors)
 type SavedLink = { didTextChange: boolean; text: string; url: string }
 
 // the add and edit link dialog, whose save gets the url already normalized (a scheme added)
-waitForRenderedComponent('ComposerLinkModal').then((modal: any) => {
+waitForRenderedComponent('BaseComposerLinkModal').then((modal: any) => {
   // what renders first is Slack's connect memo around the class, under the same name
   const proto = (modal?.type ?? modal)?.prototype
   if (typeof proto?.saveLink !== 'function') return

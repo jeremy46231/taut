@@ -412,14 +412,16 @@ export const elementsAPIPromise = (async () => {
     MenuTrigger: lazyComponent<MenuTriggerProps>('MenuTrigger', {
       wrapper: true,
     }),
-    MenuFromTemplate: lazyComponent<MenuFromTemplateProps>('MenuFromTemplate'),
+    MenuFromTemplate: lazyComponent<MenuFromTemplateProps>(
+      'MenuFromTemplateInner'
+    ),
     ContextMenuTrigger: lazyComponent<ContextMenuTriggerProps>(
       'ContextMenuTrigger',
       { wrapper: true }
     ),
     TimePicker: lazyComponent<TimePickerProps>('TimePicker'),
     EmojiMenuTrigger: lazyComponent<EmojiMenuTriggerProps>(
-      'Connect(EmojiMenuTrigger)',
+      'Connect(BaseEmojiMenuTrigger)',
       { wrapper: true }
     ),
     Popover: lazyComponent<PopoverProps>('Popover', drawing('"c-popover"')),

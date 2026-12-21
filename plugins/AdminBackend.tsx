@@ -127,7 +127,7 @@ export default class AdminBackend extends TautPlugin<typeof AdminBackend> {
     )
 
     this.api.patchComponent<MenuFromTemplateProps>(
-      'MenuFromTemplate',
+      'MenuFromTemplateInner',
       (Original) => (props) => {
         const memberId = React.useContext(this.MemberIdContext)
         const template = props.template

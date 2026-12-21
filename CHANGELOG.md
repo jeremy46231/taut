@@ -9,6 +9,13 @@ Each release is a `## x.y.z` heading, and each change is one bullet:
 - `- **Plugin Name**: Fixed what was broken` for a plugin fix
 - `- What changed` for a change to Taut itself
 
+## 3.7.7
+
+- Fixed menus and menu items from plugins after a Slack update
+- **Office Hours**: Fixed the out of office message box and emoji picker after a Slack update
+- **Clear URLs**: Fixed links added with the link dialog not being cleaned after a Slack update
+- **Private Channel**: Fixed mentions of private channels you're not in showing as Private channel after a Slack update
+
 ## 3.7.6
 
 - **User Pronouns**: Fixed pronouns not showing in channels after a Slack update

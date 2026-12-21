@@ -22,7 +22,10 @@ type Contents = { contents?: Delta['ops'] }
 type Texty = { getContents(): Contents | undefined }
 
 const WysiwygContainer = lazyComponent<any>('WysiwygContainer')
-const TextyInput = lazyComponent<any>('texty_input_with_autocomplete')
+// slack exports it only as a nameless wrapper that passes `ref` on as `refToForward`
+const TextyInput = lazyComponent<any>('TextyInputWithAutocomplete', {
+  sourceMarker: 'TextyInputWithAutocomplete.displayName',
+})
 const CharacterCount = lazyComponent<any>('CharacterCount')
 const contentsToText = waitForExport<(contents?: Contents) => string>(
   byName('convertContentsToStringForDisplay')
