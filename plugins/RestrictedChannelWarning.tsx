@@ -1,26 +1,17 @@
-// Shows admins the "Only certain people can post" box where only admins can post
+import { opt, TautPlugin } from '$taut'
+import {
+  broadcastWarningKey,
+  guardBroadcast,
+  overrideId,
+  restrictedAccess,
+  restrictionKey,
+} from './support/restrictedChannelWarning'
 
-import { TautPlugin } from '$taut'
-
-type RestrictedTo = { role?: string[]; type?: string[]; user?: string[] }
-type Channel = {
-  properties?: {
-    posting_restricted_to?: RestrictedTo
-    threads_restricted_to?: RestrictedTo
-  }
-}
 type RoadblockProps = {
   channelId?: string
   roadblockMessage?: React.ReactNode
   allowWrap?: boolean
 }
-
-/** the channel's posting rules as a cache key, so ignores expire when the rules change */
-const restrictionKey = (channel: Channel | undefined) =>
-  JSON.stringify([
-    channel?.properties?.posting_restricted_to,
-    channel?.properties?.threads_restricted_to,
-  ])
 
 export default class RestrictedChannelWarning extends TautPlugin<
   typeof RestrictedChannelWarning
@@ -28,43 +19,60 @@ export default class RestrictedChannelWarning extends TautPlugin<
   static readonly id = 'RestrictedChannelWarning'
   static readonly pluginName = 'Restricted Channel Warning'
   static readonly description =
-    'Shows admins the "Only certain people can post" box where only admins can post'
+    'Warn admins before posting or sending a thread reply to an admins-only channel'
   static readonly authors = ['izie', 'jeremy'] as const
   static readonly category = 'messageBox'
   static readonly defaultConfig = {
     enabled: true,
+    rememberPostAnyway: opt(
+      false,
+      'Keep Post anyway choices across restarts for the same account and channel rules. Broadcasts still ask first.',
+      { label: 'Remember Post anyway' }
+    ),
   }
 
-  /** channel id -> the `restrictionKey` it was ignored at */
-  private ignored = this.api.storage.store<Record<string, string>>(
-    'ignoredChannels',
-    {}
-  )
+  private ignored = new Map<string, string>()
+  // Legacy overrides did not include the account. Do not silently reuse them.
+  private saved = this.config.rememberPostAnyway
+    ? this.api.storage.store<Record<string, string>>('post-anyway-v2', {})
+    : undefined
 
-  async start(): Promise<void> {
-    await this.ignored.ready
-    if (this.api.signal.aborted) return
-    this.ignored.subscribe(() => this.api.redux.refresh())
-
-    // these two slices decide whether Slack lets you post
-    // use what non-admins see (unless restrictions are ignored)
-    this.api.redux.patchSlice('readOnlyChannels', (id, entry) => {
-      const access = this.access(id)
-      return access ? { ...entry, isReadOnly: access.readOnly } : entry
+  start(): void {
+    this.saved?.subscribe(() => this.api.redux.refresh())
+    this.api.redux.patchState((state) => {
+      const access = (id: string) =>
+        this.access(id, state, state.bootData?.user_id)
+      return {
+        ...state,
+        readOnlyChannels: state.readOnlyChannels
+          ? this.api.redux.mapEntries<{ isReadOnly?: boolean }>(
+              state.readOnlyChannels,
+              (id, entry) => {
+                const next = access(id)
+                return next ? { ...entry, isReadOnly: next.readOnly } : entry
+              }
+            )
+          : state.readOnlyChannels,
+        threadOnlyChannels: state.threadOnlyChannels
+          ? this.api.redux.mapEntries<{ isThreadOnly?: boolean }>(
+              state.threadOnlyChannels,
+              (id, entry) => {
+                const next = access(id)
+                return next
+                  ? { ...entry, isThreadOnly: next.threadOnly }
+                  : entry
+              }
+            )
+          : state.threadOnlyChannels,
+      }
     })
-    this.api.redux.patchSlice('threadOnlyChannels', (id, entry) => {
-      const access = this.access(id)
-      return access ? { ...entry, isThreadOnly: access.threadOnly } : entry
-    })
 
-    // add our ignore button
     this.api.patchComponent<RoadblockProps>(
       'MessageInputRoadblock',
       (Original) => (props) => {
         const { channelId } = props
-        if (!channelId || !this.access(channelId)) {
+        if (!channelId || !this.access(channelId))
           return <Original {...props} />
-        }
         return (
           <Original
             {...props}
@@ -94,41 +102,61 @@ export default class RestrictedChannelWarning extends TautPlugin<
         gap: 4px 8px;
       }
     `)
+
+    this.api.redux.patchThunk(
+      'prepareAndSendMessage',
+      guardBroadcast(
+        (id) => {
+          const state = this.api.redux.getRawState()
+          return broadcastWarningKey(
+            state?.channels?.[id],
+            state?.bootData?.user_id,
+            this.nativeAccess(id, state)
+          )
+        },
+        () =>
+          this.api.modal.confirm({
+            title: 'Send this reply to the channel?',
+            body: 'Posting in this channel is restricted. This reply will appear in both the thread and the channel.',
+            confirmText: 'Send to channel',
+            cancelText: 'Keep editing',
+          }),
+        this.api.signal
+      )
+    )
   }
 
-  /** where you could post if you weren't an admin (only if that differs) (unless ignored) */
-  private access(channelId: string) {
+  private nativeAccess(id: string, state = this.api.redux.getRawState()) {
+    return {
+      readOnly: !!state?.readOnlyChannels?.[id]?.isReadOnly,
+      threadOnly: !!state?.threadOnlyChannels?.[id]?.isThreadOnly,
+    }
+  }
+
+  private access(
+    id: string,
+    state = this.api.redux.getRawState(),
+    userId = state?.bootData?.user_id
+  ) {
+    const key = userId ? overrideId(id, userId) : undefined
+    return restrictedAccess(
+      state?.channels?.[id],
+      userId,
+      this.nativeAccess(id, state),
+      key ? (this.ignored.get(key) ?? this.saved?.get()?.[key]) : undefined
+    )
+  }
+
+  private ignore(id: string): void {
     const state = this.api.redux.getRawState()
-    const channel: Channel | undefined = state?.channels?.[channelId]
-    const userId = this.api.members.getCurrentMemberId()
-    if (!channel?.properties || !userId) return null
-    if (this.ignored.get()[channelId] === restrictionKey(channel)) return null
-
-    // Slack's decision, accounts for admin
-    const wasReadOnly = !!state.readOnlyChannels?.[channelId]?.isReadOnly
-    const wasThreadOnly = !!state.threadOnlyChannels?.[channelId]?.isThreadOnly
-
-    // lets us post only because we're admin, we're not explicitly listed
-    const adminOnly = (restriction: RestrictedTo | undefined) =>
-      ['admin', 'org_admin'].includes(
-        (restriction?.role ?? restriction?.type)?.[0] ?? ''
-      ) && !restriction?.user?.includes(userId)
-    const { posting_restricted_to, threads_restricted_to } = channel.properties
-    const post =
-      !wasReadOnly && !wasThreadOnly && !adminOnly(posting_restricted_to)
-    const thread = !wasReadOnly && !adminOnly(threads_restricted_to)
-
-    const readOnly = !post && !thread
-    const threadOnly = !post && thread
-    if (readOnly === wasReadOnly && threadOnly === wasThreadOnly) return null
-    return { readOnly, threadOnly }
-  }
-
-  private ignore(channelId: string): void {
-    const channel = this.api.redux.getRawState()?.channels?.[channelId]
-    const key = restrictionKey(channel)
-    this.ignored
-      .update((saved) => ({ ...saved, [channelId]: key }))
-      .catch((err) => this.log('Could not save', err))
+    const userId = state?.bootData?.user_id
+    if (!userId || !this.access(id, state, userId)) return
+    const key = overrideId(id, userId)
+    const value = restrictionKey(state?.channels?.[id], userId)
+    this.ignored.set(key, value)
+    this.api.redux.refresh()
+    this.saved
+      ?.update((stored) => ({ ...stored, [key]: value }))
+      .catch((err) => this.log('Could not save Post anyway override', err))
   }
 }
