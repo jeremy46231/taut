@@ -122,6 +122,10 @@ export default class BetterTypingIndicator extends TautPlugin<
         color: inherit;
         letter-spacing: inherit;
       }
+      /* in threads slack shrinks the typing line to fit its text, and fitting names to that width makes them flicker */
+      .p-thread_footer_typing_indicator__text {
+        flex-grow: 1;
+      }
     `)
 
     const provide: componentReplacer<Conversation> = (Original) => (props) => {

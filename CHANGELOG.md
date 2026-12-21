@@ -9,6 +9,10 @@ Each release is a `## x.y.z` heading, and each change is one bullet:
 - `- **Plugin Name**: Fixed what was broken` for a plugin fix
 - `- What changed` for a change to Taut itself
 
+## 3.7.8
+
+- **Better Typing Indicator**: Fixed names flickering when people type in a thread
+
 ## 3.7.7
 
 - Fixed menus and menu items from plugins after a Slack update
