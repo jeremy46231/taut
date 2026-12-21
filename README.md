@@ -47,7 +47,7 @@ Turn plugins on and off in `Preferences` > `Taut`, where you can also write your
 - **Invisible Forward**: Makes Slack links at the start of your messages invisible, like a forwarded message
 - **Native At Channel** (Hack Club only): Sends @channel and @here through at-channel where you can't ping yourself
 - **Real Markdown**: Formats standard Markdown as you type, instead of Slack's markup
-- **Restricted Channel Warning**: Shows admins the "Only certain people can post" box where only admins can post
+- **Restricted Channel Warning**: Warn admins before posting or sending a thread reply to an admins-only channel
 - **Silent Typing**: Adds a button to hide your typing indicator, so others can't see when you're typing
 - **Slim Message Box**: Fits the message box on one line and hides the buttons you don't use
 
