@@ -19,6 +19,7 @@ export default class SlackFixes extends TautPlugin<typeof SlackFixes> {
       true,
       'Lines up the icon and fixes the corners of the Halloween sidebar row'
     ),
+    hoverQuotes: opt(true, 'Keeps quotes as quotes in message link previews'),
   }
 
   start(): void {
@@ -43,7 +44,27 @@ export default class SlackFixes extends TautPlugin<typeof SlackFixes> {
     }
 
     if (this.config.botThreadAdminTools) this.patchThreadModeration()
+    if (this.config.hoverQuotes) this.patchHoverQuotes()
     this.log('Started')
+  }
+
+  // slack's hover card leaves withQuotes off, which flattens quotes to plain text
+  private patchHoverQuotes() {
+    const InHoverCard = React.createContext(false)
+    this.api.patchComponent('MessageHoverCard', (Original) => (props) => (
+      <InHoverCard.Provider value>
+        <Original {...props} />
+      </InHoverCard.Provider>
+    ))
+    this.api.patchComponent<{ withQuotes?: boolean }>(
+      'SimpleMessagePreview',
+      (Original) => (props) => {
+        const inHoverCard = React.useContext(InHoverCard)
+        return (
+          <Original {...props} withQuotes={inHoverCard || props.withQuotes} />
+        )
+      }
+    )
   }
 
   // slack hides thread moderation when it can't tell the root's team, but it has bad logic for that
